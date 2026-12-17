@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+.vscode/
+models/random_forest_pipeline.joblib
