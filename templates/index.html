@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hotel Booking Cancellation Prediction System</title>
+  <meta name="description"
+    content="A Machine Learning classification system using a trained XGBoost pipeline to predict hotel booking cancellations.">
+
+  <!-- Inter Google Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+  <!-- Top Navigation / Project Bar -->
+  <nav class="top-nav">
+    <div class="nav-container">
+      <div class="nav-brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 21h18" />
+          <path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16" />
+          <path d="M9 7h1" />
+          <path d="M9 11h1" />
+          <path d="M9 15h1" />
+          <path d="M14 7h1" />
+          <path d="M14 11h1" />
+          <path d="M14 15h1" />
+        </svg>
+        <span>Department of Computer Science & Engineering</span>
+      </div>
+      <div class="nav-badges">
+        <span class="nav-badge">Machine Learning • Predictive Analytics • Data Science</span>
+        <span class="nav-badge nav-badge-blue">XGBoost ML Pipeline</span>
+      </div>
+    </div>
+  </nav>
+
+  <div class="page-container">
+
+    <!-- Main Header -->
+    <header class="project-header">
+      <div class="header-icon-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M3 21h18" />
+          <path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16" />
+          <path d="M9 7h1" />
+          <path d="M9 11h1" />
+          <path d="M9 15h1" />
+          <path d="M14 7h1" />
+          <path d="M14 11h1" />
+          <path d="M14 15h1" />
+        </svg>
+      </div>
+      <div class="header-text">
+        <h1 class="header-title">Hotel Booking Cancellation Prediction System</h1>
+        <p class="header-subtitle">
+          A machine learning application trained on 119,000+ booking records to evaluate reservation cancellation
+          probabilities before guest check-in.
+        </p>
+      </div>
+    </header>
+
+    <!-- Error Banner -->
+    <div id="error-banner" class="alert-box alert-error {% if not error %}hidden{% endif %}" role="alert">
+      <div class="alert-icon">⚠️</div>
+      <div class="alert-body">
+        <strong>Validation Notice:</strong>
+        <span id="error-text">{{ error if error else '' }}</span>
+      </div>
+      <button type="button" class="alert-dismiss" onclick="dismissError()" aria-label="Close error message">✕</button>
+    </div>
+
+    <!-- Demo Scenarios & Quick Actions Bar -->
+    <section class="demo-toolbar">
+      <div class="demo-label">
+        <span class="demo-tag">Quick Demo Scenarios</span>
+        <span class="demo-desc">Select a preset to load sample reservation data into the form:</span>
+      </div>
+      <div class="demo-actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="applyPreset('high_risk')">
+          <span class="status-indicator status-red"></span>
+          High-Risk Booking
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="applyPreset('low_risk')">
+          <span class="status-indicator status-green"></span>
+          Low-Risk Resort Stay
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="resetFormToDefaults()">
+          🔄 Reset Form
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Workspace Layout: Form on Left, Result Card on Right -->
+    <div class="content-layout">
+
+      <!-- Left Column: 5 Form Sections -->
+      <main class="form-column">
+
+        <!-- Live Information Bar -->
+        <div class="live-info-card">
+          <div class="live-info-title">Calculated Reservation Summary:</div>
+          <div class="live-pills-row">
+            <span class="info-pill" id="stat-total-stay">Total Stay: <strong>3 nights</strong></span>
+            <span class="info-pill" id="stat-total-guests">Total Guests: <strong>2 guests</strong></span>
+            <span class="info-pill" id="stat-history-flag">Past Booking Activity: <strong>No (New Guest)</strong></span>
+          </div>
+        </div>
+
+        <form id="prediction-form" method="POST" action="/" class="booking-form" novalidate>
+
+          <!-- Section 1: Hotel & Arrival Details -->
+          <fieldset class="form-section">
+            <legend class="section-legend">
+              <span class="section-number">1</span>
+              <span>Hotel & Arrival Details</span>
+            </legend>
+
+            <div class="form-row-grid">
+
+              <div class="form-group">
+                <label for="hotel">Hotel Type <span class="req">*</span></label>
+                <select id="hotel" name="hotel" required>
+                  <option value="City Hotel" {% if form_data.get('hotel')=='City Hotel' or not form_data.get('hotel')
+                    %}selected{% endif %}>City Hotel</option>
+                  <option value="Resort Hotel" {% if form_data.get('hotel')=='Resort Hotel' %}selected{% endif %}>Resort
+                    Hotel</option>
+                </select>
+                <span class="input-caption">City hotels historically show higher cancellation rates (~41%).</span>
+              </div>
+
+              <div class="form-group">
+                <label for="arrival_date">Check-in / Arrival Date <span class="req">*</span></label>
+                <input type="date" id="arrival_date" name="arrival_date"
+                  value="{{ form_data.get('arrival_date', '2024-08-15') }}" required>
+                <span class="input-caption" id="date-breakdown-text">Used to derive arrival year, month, day and
+                  week.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="lead_time">Lead Time (Days in Advance) <span class="req">*</span></label>
+                <input type="number" id="lead_time" name="lead_time" min="0" max="750"
+                  value="{{ form_data.get('lead_time', '45') }}" required>
+                <span class="input-caption">Number of days between reservation and arrival.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="stays_in_weekend_nights">Weekend Nights <span class="req">*</span></label>
+                <input type="number" id="stays_in_weekend_nights" name="stays_in_weekend_nights" min="0" max="25"
+                  value="{{ form_data.get('stays_in_weekend_nights', '1') }}" required>
+                <span class="input-caption">Saturday and Sunday nights.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="stays_in_week_nights">Weekday Nights <span class="req">*</span></label>
+                <input type="number" id="stays_in_week_nights" name="stays_in_week_nights" min="0" max="60"
+                  value="{{ form_data.get('stays_in_week_nights', '2') }}" required>
+                <span class="input-caption">Monday through Friday nights.</span>
+              </div>
+
+            </div>
+          </fieldset>
+
+          <!-- Section 2: Guest Information -->
+          <fieldset class="form-section">
+            <legend class="section-legend">
+              <span class="section-number">2</span>
+              <span>Guest Information</span>
+            </legend>
+
+            <div class="form-row-grid">
+
+              <div class="form-group">
+                <label for="adults">Adult Guests (18+) <span class="req">*</span></label>
+                <input type="number" id="adults" name="adults" min="0" max="20"
+                  value="{{ form_data.get('adults', '2') }}" required>
+                <span class="input-caption">Number of adult occupants.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="children">Children (2–17 yrs)</label>
+                <input type="number" id="children" name="children" min="0" max="10"
+                  value="{{ form_data.get('children', '0') }}">
+                <span class="input-caption">Imputed with 0 when unspecified.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="babies">Babies (&lt; 2 yrs)</label>
+                <input type="number" id="babies" name="babies" min="0" max="10"
+                  value="{{ form_data.get('babies', '0') }}">
+                <span class="input-caption">Infant guest count.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="country">Country of Origin <span class="req">*</span></label>
+                <select id="country" name="country" required>
+                  <option value="PRT" {% if form_data.get('country')=='PRT' or not form_data.get('country') %}selected{%
+                    endif %}>PRT - Portugal</option>
+                  <option value="GBR" {% if form_data.get('country')=='GBR' %}selected{% endif %}>GBR - United Kingdom
+                  </option>
+                  <option value="FRA" {% if form_data.get('country')=='FRA' %}selected{% endif %}>FRA - France</option>
+                  <option value="ESP" {% if form_data.get('country')=='ESP' %}selected{% endif %}>ESP - Spain</option>
+                  <option value="DEU" {% if form_data.get('country')=='DEU' %}selected{% endif %}>DEU - Germany</option>
+                  <option value="ITA" {% if form_data.get('country')=='ITA' %}selected{% endif %}>ITA - Italy</option>
+                  <option value="IRL" {% if form_data.get('country')=='IRL' %}selected{% endif %}>IRL - Ireland</option>
+                  <option value="USA" {% if form_data.get('country')=='USA' %}selected{% endif %}>USA - United States
+                  </option>
+                  <option value="BRA" {% if form_data.get('country')=='BRA' %}selected{% endif %}>BRA - Brazil</option>
+                  <option value="NLD" {% if form_data.get('country')=='NLD' %}selected{% endif %}>NLD - Netherlands
+                  </option>
+                  <option value="BEL" {% if form_data.get('country')=='BEL' %}selected{% endif %}>BEL - Belgium</option>
+                  <option value="IND" {% if form_data.get('country')=='IND' %}selected{% endif %}>IND - India</option>
+                  <option value="CHN" {% if form_data.get('country')=='CHN' %}selected{% endif %}>CHN - China</option>
+                  <option value="AUT" {% if form_data.get('country')=='AUT' %}selected{% endif %}>AUT - Austria</option>
+                  <option value="CHE" {% if form_data.get('country')=='CHE' %}selected{% endif %}>CHE - Switzerland
+                  </option>
+                  <option value="RUS" {% if form_data.get('country')=='RUS' %}selected{% endif %}>RUS - Russia</option>
+                  <option value="Unknown" {% if form_data.get('country')=='Unknown' %}selected{% endif %}>Other /
+                    Unknown Country</option>
+                </select>
+                <span class="input-caption">Country code (ISO 3166-1 alpha-3).</span>
+              </div>
+
+              <div class="form-group">
+                <label for="meal">Meal Package Booked <span class="req">*</span></label>
+                <select id="meal" name="meal" required>
+                  <option value="BB" {% if form_data.get('meal')=='BB' or not form_data.get('meal') %}selected{% endif
+                    %}>BB - Bed & Breakfast</option>
+                  <option value="HB" {% if form_data.get('meal')=='HB' %}selected{% endif %}>HB - Half Board (Breakfast
+                    + Dinner)</option>
+                  <option value="FB" {% if form_data.get('meal')=='FB' %}selected{% endif %}>FB - Full Board (All Meals)
+                  </option>
+                  <option value="SC" {% if form_data.get('meal')=='SC' %}selected{% endif %}>SC - Self Catering (Room
+                    Only)</option>
+                  <option value="Undefined" {% if form_data.get('meal')=='Undefined' %}selected{% endif %}>Undefined
+                  </option>
+                </select>
+                <span class="input-caption">Selected catering arrangement.</span>
+              </div>
+
+            </div>
+          </fieldset>
+
+          <!-- Section 3: Booking Channel -->
+          <fieldset class="form-section">
+            <legend class="section-legend">
+              <span class="section-number">3</span>
+              <span>Booking Channel</span>
+            </legend>
+
+            <div class="form-row-grid">
+
+              <div class="form-group">
+                <label for="market_segment">Market Segment <span class="req">*</span></label>
+                <select id="market_segment" name="market_segment" required>
+                  <option value="Online TA" {% if form_data.get('market_segment')=='Online TA' or not
+                    form_data.get('market_segment') %}selected{% endif %}>Online TA (e.g., Booking.com, Expedia)
+                  </option>
+                  <option value="Offline TA/TO" {% if form_data.get('market_segment')=='Offline TA/TO' %}selected{%
+                    endif %}>Offline TA/TO (Traditional Travel Agents)</option>
+                  <option value="Direct" {% if form_data.get('market_segment')=='Direct' %}selected{% endif %}>Direct
+                    (Hotel Website or Phone)</option>
+                  <option value="Corporate" {% if form_data.get('market_segment')=='Corporate' %}selected{% endif %}>
+                    Corporate (Corporate Rates)</option>
+                  <option value="Groups" {% if form_data.get('market_segment')=='Groups' %}selected{% endif %}>Groups
+                    (Tour / Event Groups)</option>
+                  <option value="Complementary" {% if form_data.get('market_segment')=='Complementary' %}selected{%
+                    endif %}>Complementary</option>
+                  <option value="Aviation" {% if form_data.get('market_segment')=='Aviation' %}selected{% endif %}>
+                    Aviation</option>
+                </select>
+                <span class="input-caption">Channel through which reservation was made.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="distribution_channel">Distribution Channel <span class="req">*</span></label>
+                <select id="distribution_channel" name="distribution_channel" required>
+                  <option value="TA/TO" {% if form_data.get('distribution_channel')=='TA/TO' or not
+                    form_data.get('distribution_channel') %}selected{% endif %}>TA/TO (Travel Agents / Tour Operators)
+                  </option>
+                  <option value="Direct" {% if form_data.get('distribution_channel')=='Direct' %}selected{% endif %}>
+                    Direct</option>
+                  <option value="Corporate" {% if form_data.get('distribution_channel')=='Corporate' %}selected{% endif
+                    %}>Corporate</option>
+                  <option value="GDS" {% if form_data.get('distribution_channel')=='GDS' %}selected{% endif %}>GDS
+                    (Global Distribution System)</option>
+                </select>
+                <span class="input-caption">Intermediary distribution structure.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="customer_type">Customer Type <span class="req">*</span></label>
+                <select id="customer_type" name="customer_type" required>
+                  <option value="Transient" {% if form_data.get('customer_type')=='Transient' or not
+                    form_data.get('customer_type') %}selected{% endif %}>Transient (Individual / Independent)</option>
+                  <option value="Transient-Party" {% if form_data.get('customer_type')=='Transient-Party' %}selected{%
+                    endif %}>Transient-Party (Associated with another booking)</option>
+                  <option value="Contract" {% if form_data.get('customer_type')=='Contract' %}selected{% endif %}>
+                    Contract (Contractual allotment)</option>
+                  <option value="Group" {% if form_data.get('customer_type')=='Group' %}selected{% endif %}>Group
+                  </option>
+                </select>
+                <span class="input-caption">Nature of the customer booking relationship.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="agent">Travel Agent ID</label>
+                <input type="number" id="agent" name="agent" min="0" max="600"
+                  value="{{ form_data.get('agent', '9') }}">
+                <span class="input-caption">ID number of booking agency (0 for direct).</span>
+              </div>
+
+            </div>
+          </fieldset>
+
+          <!-- Section 4: Room & Deposit Details -->
+          <fieldset class="form-section">
+            <legend class="section-legend">
+              <span class="section-number">4</span>
+              <span>Room & Deposit Details</span>
+            </legend>
+
+            <div class="form-row-grid">
+
+              <div class="form-group">
+                <label for="reserved_room_type">Reserved Room Type <span class="req">*</span></label>
+                <select id="reserved_room_type" name="reserved_room_type" required>
+                  <option value="A" {% if form_data.get('reserved_room_type')=='A' or not
+                    form_data.get('reserved_room_type') %}selected{% endif %}>Room Type A (Standard)</option>
+                  <option value="D" {% if form_data.get('reserved_room_type')=='D' %}selected{% endif %}>Room Type D
+                    (Deluxe)</option>
+                  <option value="E" {% if form_data.get('reserved_room_type')=='E' %}selected{% endif %}>Room Type E
+                    (Executive)</option>
+                  <option value="F" {% if form_data.get('reserved_room_type')=='F' %}selected{% endif %}>Room Type F
+                    (Family)</option>
+                  <option value="G" {% if form_data.get('reserved_room_type')=='G' %}selected{% endif %}>Room Type G
+                    (Suite)</option>
+                  <option value="B" {% if form_data.get('reserved_room_type')=='B' %}selected{% endif %}>Room Type B
+                  </option>
+                  <option value="C" {% if form_data.get('reserved_room_type')=='C' %}selected{% endif %}>Room Type C
+                  </option>
+                  <option value="H" {% if form_data.get('reserved_room_type')=='H' %}selected{% endif %}>Room Type H
+                  </option>
+                  <option value="L" {% if form_data.get('reserved_room_type')=='L' %}selected{% endif %}>Room Type L
+                  </option>
+                </select>
+                <span class="input-caption">Room category requested by guest.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="assigned_room_type">Assigned Room Type <span class="req">*</span></label>
+                <select id="assigned_room_type" name="assigned_room_type" required>
+                  <option value="A" {% if form_data.get('assigned_room_type')=='A' or not
+                    form_data.get('assigned_room_type') %}selected{% endif %}>Room Type A</option>
+                  <option value="D" {% if form_data.get('assigned_room_type')=='D' %}selected{% endif %}>Room Type D
+                  </option>
+                  <option value="E" {% if form_data.get('assigned_room_type')=='E' %}selected{% endif %}>Room Type E
+                  </option>
+                  <option value="F" {% if form_data.get('assigned_room_type')=='F' %}selected{% endif %}>Room Type F
+                  </option>
+                  <option value="G" {% if form_data.get('assigned_room_type')=='G' %}selected{% endif %}>Room Type G
+                  </option>
+                  <option value="I" {% if form_data.get('assigned_room_type')=='I' %}selected{% endif %}>Room Type I
+                  </option>
+                  <option value="K" {% if form_data.get('assigned_room_type')=='K' %}selected{% endif %}>Room Type K
+                  </option>
+                  <option value="B" {% if form_data.get('assigned_room_type')=='B' %}selected{% endif %}>Room Type B
+                  </option>
+                  <option value="C" {% if form_data.get('assigned_room_type')=='C' %}selected{% endif %}>Room Type C
+                  </option>
+                  <option value="H" {% if form_data.get('assigned_room_type')=='H' %}selected{% endif %}>Room Type H
+                  </option>
+                  <option value="L" {% if form_data.get('assigned_room_type')=='L' %}selected{% endif %}>Room Type L
+                  </option>
+                </select>
+                <span class="input-caption">Room category allocated by the hotel.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="deposit_type">Deposit Policy <span class="req">*</span></label>
+                <select id="deposit_type" name="deposit_type" required>
+                  <option value="No Deposit" {% if form_data.get('deposit_type')=='No Deposit' or not
+                    form_data.get('deposit_type') %}selected{% endif %}>No Deposit</option>
+                  <option value="Non Refund" {% if form_data.get('deposit_type')=='Non Refund' %}selected{% endif %}>Non
+                    Refund (Non-refundable prepayment)</option>
+                  <option value="Refundable" {% if form_data.get('deposit_type')=='Refundable' %}selected{% endif %}>
+                    Refundable</option>
+                </select>
+                <span class="input-caption">Non-refundable deposits correlate with high cancellation rates.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="adr">Average Daily Rate (ADR €) <span class="req">*</span></label>
+                <input type="number" id="adr" name="adr" step="0.01" min="0" max="1500"
+                  value="{{ form_data.get('adr', '100.00') }}" required>
+                <span class="input-caption">Average room revenue per night in Euros (€).</span>
+              </div>
+
+            </div>
+          </fieldset>
+
+          <!-- Section 5: Previous Booking History -->
+          <fieldset class="form-section">
+            <legend class="section-legend">
+              <span class="section-number">5</span>
+              <span>Previous Booking History</span>
+            </legend>
+
+            <div class="form-row-grid">
+
+              <div class="form-group">
+                <label for="is_repeated_guest">Repeated Guest Status <span class="req">*</span></label>
+                <select id="is_repeated_guest" name="is_repeated_guest" required>
+                  <option value="0" {% if form_data.get('is_repeated_guest')=='0' or not
+                    form_data.get('is_repeated_guest') %}selected{% endif %}>No - First Time Guest (0)</option>
+                  <option value="1" {% if form_data.get('is_repeated_guest')=='1' %}selected{% endif %}>Yes - Returning
+                    Guest (1)</option>
+                </select>
+                <span class="input-caption">Whether guest has stayed at this hotel before.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="previous_cancellations">Previous Cancellations <span class="req">*</span></label>
+                <input type="number" id="previous_cancellations" name="previous_cancellations" min="0" max="30"
+                  value="{{ form_data.get('previous_cancellations', '0') }}" required>
+                <span class="input-caption">Number of prior bookings canceled by customer.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="previous_bookings_not_canceled">Previous Confirmed Stays <span class="req">*</span></label>
+                <input type="number" id="previous_bookings_not_canceled" name="previous_bookings_not_canceled" min="0"
+                  max="80" value="{{ form_data.get('previous_bookings_not_canceled', '0') }}" required>
+                <span class="input-caption">Number of successfully completed prior stays.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="booking_changes">Booking Amendments</label>
+                <input type="number" id="booking_changes" name="booking_changes" min="0" max="25"
+                  value="{{ form_data.get('booking_changes', '0') }}">
+                <span class="input-caption">Number of changes made to the reservation.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="days_in_waiting_list">Days on Waiting List</label>
+                <input type="number" id="days_in_waiting_list" name="days_in_waiting_list" min="0" max="400"
+                  value="{{ form_data.get('days_in_waiting_list', '0') }}">
+                <span class="input-caption">Number of days reservation was on the waiting list.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="required_car_parking_spaces">Car Parking Spaces</label>
+                <input type="number" id="required_car_parking_spaces" name="required_car_parking_spaces" min="0" max="5"
+                  value="{{ form_data.get('required_car_parking_spaces', '0') }}">
+                <span class="input-caption">Number of parking spaces requested.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="total_of_special_requests">Special Requests</label>
+                <input type="number" id="total_of_special_requests" name="total_of_special_requests" min="0" max="5"
+                  value="{{ form_data.get('total_of_special_requests', '1') }}">
+                <span class="input-caption">Special requests made (e.g., high floor, twin beds).</span>
+              </div>
+
+            </div>
+          </fieldset>
+
+          <!-- Form Submission Button -->
+          <div class="submit-row">
+            <button type="submit" id="submit-btn" class="btn btn-primary">
+              <span id="submit-btn-text">Predict Cancellation</span>
+              <span class="spinner hidden" id="loading-spinner"></span>
+            </button>
+            <button type="button" class="btn btn-outline" onclick="resetFormToDefaults()">
+              Clear Fields
+            </button>
+          </div>
+
+        </form>
+      </main>
+
+      <!-- Right Column: Prediction Result Panel (Sticky on Desktop) -->
+      <aside class="result-column" id="result-panel">
+        <div class="result-card">
+
+          <div class="result-card-header">
+            <h2 class="result-card-title">Prediction Result</h2>
+            <span class="status-badge" id="inference-status-badge">
+              {% if result %}Evaluated{% else %}Awaiting Input{% endif %}
+            </span>
+          </div>
+
+          <!-- Empty State (Before form submission) -->
+          <div id="empty-state" class="result-empty-state {% if result %}hidden{% endif %}">
+            <div class="empty-icon-box">📋</div>
+            <h3 class="empty-title">No Prediction Yet</h3>
+            <p class="empty-description">
+              Enter the reservation parameters on the left or select a <strong>Demo Scenario</strong> above, then click
+              <strong>Predict Cancellation</strong> to run the model.
+            </p>
+            <div class="specs-box">
+              <div class="spec-row">
+                <span class="spec-label">Model Pipeline:</span>
+                <span class="spec-val">XGBoost Classifier</span>
+              </div>
+              <div class="spec-row">
+                <span class="spec-label">Feature Transformation:</span>
+                <span class="spec-val">StandardScaler + OneHotEncoder</span>
+              </div>
+              <div class="spec-row">
+                <span class="spec-label">Total Input Features:</span>
+                <span class="spec-val">31 Features</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Active Result State (Visible when prediction is available) -->
+          <div id="result-state" class="result-active-state {% if not result %}hidden{% endif %}">
+
+            <!-- Verdict Banner -->
+            <div id="verdict-box" class="verdict-banner verdict-{{ result.risk_status if result else 'neutral' }}">
+              <div class="verdict-caption">Model Classification</div>
+              <div class="verdict-main" id="verdict-label">
+                {% if result %}
+                {{ result.prediction_label }}
+                {% else %}
+                -
+                {% endif %}
+              </div>
+              <div class="verdict-detail" id="verdict-desc">
+                {% if result %}
+                {% if result.prediction == 1 %}
+                High probability that this reservation will be cancelled prior to check-in.
+                {% else %}
+                This reservation is predicted to be fulfilled and checked in normally.
+                {% endif %}
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Probability Metrics Box -->
+            <div class="probability-box">
+              <div class="prob-header">
+                <span class="prob-title">Cancellation Probability</span>
+                <span class="prob-value" id="prob-cancel-text">
+                  {{ result.cancellation_percentage if result else '0.0%' }}
+                </span>
+              </div>
+
+              <!-- Clean Restrained Progress Bar -->
+              <div class="progress-track">
+                <div class="progress-fill progress-fill-{{ result.risk_status if result else 'neutral' }}"
+                  id="probability-bar-fill"
+                  style="--progress-width: {{ result.cancellation_probability * 100 if result else 0 }}%; width: var(--progress-width);">
+                </div>
+              </div>
+
+              <div class="prob-split-row">
+                <div class="prob-split-item">
+                  <span class="split-label">Fulfillment Probability:</span>
+                  <strong class="split-value text-green" id="prob-fulfill-text">
+                    {{ result.fulfillment_percentage if result else '0.0%' }}
+                  </strong>
+                </div>
+                <div class="prob-split-item">
+                  <span class="split-label">Cancellation Risk:</span>
+                  <strong class="split-value text-red" id="prob-cancel-chip-text">
+                    {{ result.cancellation_percentage if result else '0.0%' }}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Factual Contributing Factors Section -->
+            <div class="factors-box">
+              <h4 class="factors-heading">Key Influencing Factors</h4>
+
+              <div id="risk-factors-container" class="factors-group">
+                {% if result and result.risk_factors %}
+                <div class="factors-subheading text-red">⚠️ Cancellation Risk Indicators:</div>
+                <ul class="factors-list" id="risk-factors-list">
+                  {% for factor in result.risk_factors %}
+                  <li>{{ factor }}</li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
+              </div>
+
+              <div id="favorable-factors-container" class="factors-group">
+                {% if result and result.favorable_factors %}
+                <div class="factors-subheading text-green">✅ Retention & Commitment Indicators:</div>
+                <ul class="factors-list" id="favorable-factors-list">
+                  {% for factor in result.favorable_factors %}
+                  <li>{{ factor }}</li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Technical Pipeline Metadata -->
+            <div class="technical-meta">
+              <div class="meta-item">
+                <span>Model Artifact:</span>
+                <code>models/xgboost_pipeline.joblib</code>
+              </div>
+              <div class="meta-item">
+                <span>Preprocessor:</span>
+                <span>ColumnTransformer (21 Numeric, 10 Categorical)</span>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- Clean Project Footer -->
+    <footer class="project-footer">
+      <div class="footer-inner">
+        <p>
+          <strong>Hotel Booking Cancellation Prediction System</strong> • Machine Learning & Predictive Analytics
+        </p>
+        <p class="footer-note">
+          Backend: Python Flask • ML Engine: Scikit-learn Pipeline with XGBoost Classifier • Dataset: Hotel Booking
+          Demand (119k Records)
+        </p>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- JavaScript Controller -->
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+
+</html>
